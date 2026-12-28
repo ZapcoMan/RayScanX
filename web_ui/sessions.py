@@ -99,16 +99,20 @@ class ScanSession:
         self._log_handlers = []
         for name in ["wvs.core.scanner", "wvs.core.crawler", "wvs.modules", "wvs.core.session", "wvs"]:
             lg = logging.getLogger(name)
+            prev_propagate = lg.propagate
+            prev_level = lg.level
             lg.setLevel(logging.INFO)
             handler = QueueHandler(self.queue)
             lg.addHandler(handler)
             lg.propagate = False
-            self._log_handlers.append((lg, handler))
+            self._log_handlers.append((lg, handler, prev_propagate, prev_level))
 
     def _teardown_log_capture(self) -> None:
-        for lg, handler in self._log_handlers:
+        for lg, handler, prev_propagate, prev_level in self._log_handlers:
             try:
                 lg.removeHandler(handler)
+                lg.propagate = prev_propagate
+                lg.setLevel(prev_level)
             except Exception:  # noqa: BLE001
                 pass
         self._log_handlers = []
@@ -264,8 +268,10 @@ class ScanSession:
             if payload.get("from_proxy"):
                 result = await self._run_from_proxy(scanner, session, target, config, from_proxy_queue_path)
             else:
+                scan_timeout = config.get("max_time", 3600) or 3600
+                scanner._scan_max_time = scan_timeout
                 try:
-                    result = await asyncio.wait_for(scanner.scan(target), timeout=config.get("max_scan_time", 7200))
+                    result = await asyncio.wait_for(scanner.scan(target), timeout=scan_timeout)
                 except asyncio.TimeoutError:
                     self._log("ERROR", "扫描超时")
                     return None
