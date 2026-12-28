@@ -1002,6 +1002,16 @@ class DetectionModule(ABC):
             self.logger.error(f"Module {self.info.name} test failed: {e}")
             return False
 
+    async def close(self) -> None:
+        """Release per-module resources (e.g. cookie-test httpx client)."""
+        client = self._cookie_client
+        if client is not None:
+            self._cookie_client = None
+            try:
+                await client.aclose()
+            except Exception as e:  # noqa: BLE001
+                self.logger.debug(f"Failed to close cookie client: {e}")
+
     def __str__(self) -> str:
         """Human-readable string representation."""
         return f"{self.info.name} ({self.info.version}) - {self.info.description}"
