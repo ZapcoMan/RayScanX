@@ -191,6 +191,7 @@ class SqlmapIntegration:
                 )
             except asyncio.TimeoutError:
                 proc.kill()
+                await proc.wait()
                 logger.warning(f"[Sqlmap] Timeout (>{self.timeout + 30}s)")
                 return []
 
@@ -438,6 +439,7 @@ class SqlmapIntegration:
                 )
             except asyncio.TimeoutError:
                 proc.kill()
+                await proc.wait()
                 logger.warning("[Sqlmap] 数据提取超时")
                 return None
 
