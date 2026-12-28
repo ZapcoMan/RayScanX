@@ -21,6 +21,19 @@
 > 在此向原作者 [xiabai2008](https://github.com/xiabai2008) 致敬，感谢其在 Web 漏洞扫描领域的杰出贡献。
 > 原项目从 WVS 19 个大版本的迭代成长为一个功能强大的扫描器，RayScanX 在此基础上继续进化。
 
+### 🔧 二次开发改进
+
+在文档中文化的基础上，对核心代码做了缺陷修复与健壮性增强（15 项，逐文件提交）：
+
+- **OOB**：补齐 `InteractshInteraction.get_dns_callback()`，修复 DNS 回调命中时的 `AttributeError`
+- **HTTP 会话**：重定向与重试预算解耦、健壮解析 `Retry-After`、消除自动重登锁竞态、关闭失效代理旧 client
+- **模块加载**：修复 MCP / batch / passive 的 `--all-modules` 空开关，batch 每目标独立 scanner/session 隔离并发状态
+- **配置与编排**：尊重显式 `crawl_max_urls` / `crawl_depth` 配置；Web UI 超时键改为 `max_time`、恢复日志 `propagate`
+- **资源管理**：释放 cookie 测试 client、Playwright 异常路径关闭 browser、外部工具超时回收子进程、MCP 异常路径关闭 session
+- **Web UI**：`/api/stop` 真正取消后台扫描任务并防止并发启动
+
+详见 [版本历史](docs/版本历史详细.md)。
+
 ---
 
 ## 📋 项目简介
