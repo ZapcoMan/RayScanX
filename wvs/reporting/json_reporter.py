@@ -230,6 +230,8 @@ class JSONReporter:
             VulnerabilityType.IDOR: "Insecure Direct Object Reference allows accessing unauthorized resources",
             VulnerabilityType.BROKEN_AUTH: "Broken Authentication allows bypassing authentication",
             VulnerabilityType.BROKEN_ACCESS: "Broken Access Control allows unauthorized actions",
+            VulnerabilityType.UNAUTHORIZED_ACCESS: "Unauthorized Access exposes a service without authentication",
+            VulnerabilityType.WEAK_CREDENTIALS: "Weak Credentials allow authentication bypass via guessing",
             VulnerabilityType.INSECURE_CONFIG: "Insecure Configuration exposes sensitive information",
             VulnerabilityType.INFO_DISCLOSURE: "Information Disclosure exposes sensitive data",
             VulnerabilityType.API_SECURITY: "API Security issues allow unauthorized access",
