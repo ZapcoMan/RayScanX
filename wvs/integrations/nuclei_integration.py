@@ -270,6 +270,7 @@ class NucleiIntegration:
                 )
             except asyncio.TimeoutError:
                 proc.kill()
+                await proc.wait()
                 logger.warning(f"[Nuclei] Execution timeout (>{self.timeout + 10}s)")
                 return []
 
