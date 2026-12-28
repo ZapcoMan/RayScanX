@@ -132,6 +132,7 @@ class WAVScanner(ScannerIntegrationsMixin):
             NucleiStage,
             OADetectionStage,
             ResumeStage,
+            ServiceDetectionStage,
             WAFDetectionStage,
         )
 
@@ -142,6 +143,7 @@ class WAVScanner(ScannerIntegrationsMixin):
                 LabAuthStage(self),
                 OADetectionStage(self),
                 ResumeStage(self),
+                ServiceDetectionStage(self),
                 CrawlDetectStage(self),
                 DedupStage(self),
                 NucleiStage(self),
@@ -295,6 +297,15 @@ class WAVScanner(ScannerIntegrationsMixin):
         """加载所有已启用的模块"""
         for name in self._enabled_modules:
             self.load_module(name)
+
+    def _only_service_modules(self) -> bool:
+        """当前已加载模块是否全部为服务级模块（service_only，如 redis）。
+
+        仅服务级模块扫描时跳过 Web 爬取/端点检测/HTTP Nuclei，避免向目标 Web 端口
+        发出无意义的 HTTP 请求。
+        """
+        modules = self._modules or {}
+        return bool(modules) and all(getattr(mod, "service_only", False) for mod in modules.values())
 
     def _endpoint_base_key(self, url: str, params: Dict) -> str:
         """
