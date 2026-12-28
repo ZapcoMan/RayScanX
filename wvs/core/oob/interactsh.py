@@ -37,6 +37,14 @@ class InteractshInteraction:
     raw_request: str
     raw_response: str
 
+    def get_dns_callback(self) -> str:
+        """Return the DNS callback identifier for token matching.
+
+        DNS interactions typically carry no ``raw_request``; the token is
+        encoded in the interaction ``full-id`` and stored in ``self.token``.
+        """
+        return self.token or ""
+
 
 class InteractshClient:
     """
