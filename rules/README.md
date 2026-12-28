@@ -10,12 +10,12 @@
 
 | 键 | 必填 | 说明 |
 |----|:----:|------|
-| `name` | ✅ | OA 标识（与 `docs/OA_RULES.md` 检测矩阵 / 扫描器注入名一致） |
+| `name` | ✅ | OA 标识（与 `docs/OA检测规则.md` 检测矩阵 / 扫描器注入名一致） |
 | `paths` / `keywords` | | URL 识别通道（子路径探测 + URL 关键词回退） |
 | `fingerprints` | | 内容指纹通道：`match: html/title/header/cookie` + `value`（header 型 `value: null` 表示头存在即命中） |
 | `checks` | | 检测项列表 |
 
-`checks` 每条字段（详见 `docs/OA_RULES.md` §2）：
+`checks` 每条字段（详见 `docs/OA检测规则.md` §2）：
 
 | 字段 | 说明 |
 |------|------|
