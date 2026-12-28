@@ -165,11 +165,17 @@ class CrawlDetectStage(ScanStage):
         # 分批爬取：先爬一批立刻检测，不等全部爬完
         BATCH_SIZE = 10  # 每批检测端点数
 
-        # 限制爬取深度：实战目标快速收敛，留时间给检测
+        # 限制爬取深度：未显式配置时按实战/靶机收敛策略，显式配置则尊重用户设置
+        is_explicit = getattr(scanner.config, "is_explicit", lambda key: False)
         max_crawl = scanner.config.get("crawl_max_urls", 300)
-        max_pages = 30 if not scanner._lab_profile else 150  # 实战30页，靶机150页
-        scanner.crawler.max_urls_per_run = min(max_crawl, max_pages)
-        scanner.crawler.max_depth = 2 if not scanner._lab_profile else 4  # 实战浅爬
+        if not is_explicit("crawl_max_urls"):
+            max_pages = 30 if not scanner._lab_profile else 150  # 实战30页，靶机150页
+            max_crawl = min(max_crawl, max_pages)
+        scanner.crawler.max_urls_per_run = max_crawl
+        if is_explicit("crawl_depth"):
+            scanner.crawler.max_depth = scanner.config.get("crawl_depth", 4)
+        else:
+            scanner.crawler.max_depth = 2 if not scanner._lab_profile else 4  # 实战浅爬
 
         all_endpoints: List[DiscoveredEndpoint] = []
         all_vulns = ctx.raw_vulns
