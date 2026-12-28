@@ -8,6 +8,7 @@ Stage 划分(对齐扫描四阶段):
 - LabAuthStage         : Step 1.8 靶机识别与自动认证
 - OADetectionStage     : Step 1.9 OA 系统指纹检测
 - ResumeStage          : --resume 恢复(checkpoint 漏洞合并 + 已完成模块跳过)
+- ServiceDetectionStage: 服务级模块检测(如 Redis，TCP 协议)
 - CrawlDetectStage     : Phase 1/2 爬取 + 流式检测(+ 端点定型 + JSPathfinder)
 - DedupStage           : Phase 3 去重与置信度
 - NucleiStage          : Phase 3.5 Nuclei 外部引擎扫描并合并
