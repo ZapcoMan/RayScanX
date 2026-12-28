@@ -466,6 +466,29 @@ class HTTPPool:
         except Exception as e:
             logger.warning(f"Failed to save Cookies: {e}")
 
+    @staticmethod
+    def _parse_retry_after(value: Optional[str], default: int = 5, maximum: int = 60) -> int:
+        """Parse RFC 7231 ``Retry-After`` (delta-seconds or HTTP-date) safely."""
+        if not value:
+            return default
+        raw = value.strip()
+        try:
+            seconds = int(float(raw))
+        except ValueError:
+            try:
+                from datetime import datetime, timezone
+                from email.utils import parsedate_to_datetime
+
+                dt = parsedate_to_datetime(raw)
+                if dt is None:
+                    return default
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=timezone.utc)
+                seconds = int((dt - datetime.now(timezone.utc)).total_seconds())
+            except (TypeError, ValueError, OverflowError):
+                return default
+        return max(0, min(seconds, maximum))
+
     # ─────────────────────────────────────────────────────────────
     # Core Request Entry Point
     # ─────────────────────────────────────────────────────────────
@@ -534,8 +557,13 @@ class HTTPPool:
 
         # Handle redirects manually (avoid httpx internal redirect losing Cookie issues)
         should_follow = _fr
+        max_redirects = 10
+        redirects = 0
 
-        for attempt in range(self.retry_count + 1):
+        # 重定向与错误重试各自独立计数：重定向不占用 retry_count 预算，
+        # 否则两级以上同域跳转会在请求成功时耗尽迭代并误抛 RequestError。
+        attempt = 0
+        while attempt <= self.retry_count:
             # ── Intelligent rate limit wait ──
             await self._rate_limiter.acquire()
 
@@ -585,6 +613,7 @@ class HTTPPool:
                     if reauth_ok:
                         logger.info(f"[HTTPPool] 会话失效已重登,重放: {method} {url}")
                         kwargs = self._merge_headers(url, kwargs)
+                        attempt += 1
                         continue
 
                 # Handle redirects manually (same host only)
@@ -595,9 +624,15 @@ class HTTPPool:
                         final_parsed = urlparse(final_url)
                         # Only follow same-host redirects
                         if final_parsed.netloc == urlparse(url).netloc:
+                            redirects += 1
+                            if redirects > max_redirects:
+                                raise RequestError(
+                                    f"Too many redirects ({max_redirects}) for {url}", url=url
+                                )
                             method = "GET" if resp.status_code in (301, 302, 303) else method
                             url = final_url
-                            continue  # Retry new URL (no exception)
+                            cache_key = None  # 最终 URL 已变，不可再按初始键缓存响应
+                            continue  # 重定向不占用重试预算
                         else:
                             # External redirect: stop, return redirect response (let caller handle)
                             return resp
@@ -608,10 +643,12 @@ class HTTPPool:
                 if 400 <= resp.status_code < 500:
                     if resp.status_code == 429:
                         # 429 = rate limited by target site, wait longer
-                        retry_after = int(resp.headers.get("retry-after", "5"))
+                        # RFC 7231 允许 Retry-After 为秒数或 HTTP 日期，非数字时不得直接 int()
+                        retry_after = self._parse_retry_after(resp.headers.get("retry-after"))
                         logger.warning(f"Rate limited by {host}, waiting {retry_after}s")
                         await asyncio.sleep(retry_after)
                         last_exc = RateLimitError(f"Rate limited by {host}", retry_after=retry_after)
+                        attempt += 1
                         continue
                     # 第五轮修复：4xx 返回响应而非抛异常——401/403 对检测有信息价值
                     # （登录类 API 的 boolean 差异：200+token vs 401+Invalid 是强信号），
@@ -624,6 +661,7 @@ class HTTPPool:
                         f"HTTP {resp.status_code}: {resp.reason_phrase}", status_code=resp.status_code, url=url
                     )
                     if attempt < self.retry_count:
+                        attempt += 1
                         logger.warning(f"Server error {resp.status_code} for {url}, retrying...")
                         continue
                     raise last_exc
@@ -646,6 +684,7 @@ class HTTPPool:
                     f"Timeout after {self.timeout}s for {url}", timeout=float(self.timeout), url=url
                 )
                 if attempt < self.retry_count:
+                    attempt += 1
                     logger.debug(f"Timeout for {url}, retrying ({attempt + 1}/{self.retry_count})...")
                     continue
                 raise last_exc
@@ -662,6 +701,7 @@ class HTTPPool:
                         self.mark_bad_proxy(proxy_in_use)
                 last_exc = RequestError(f"Connection failed for {url}: {e}", url=url)
                 if attempt < self.retry_count:
+                    attempt += 1
                     logger.debug(f"Connect error for {url}, retrying...")
                     continue
                 raise last_exc
