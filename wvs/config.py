@@ -187,9 +187,25 @@ class ConfigManager:
         self.config_file = config_file
         self._config = self.DEFAULT_CONFIG.copy()
         self._scanner_config: Optional[ScannerConfig] = None
+        self._explicit_keys: set = set()
 
         # Load configuration
         self._load_config()
+
+    @staticmethod
+    def _collect_keys(data: Dict[str, Any], prefix: str = "") -> set:
+        """Collect dot-separated keys from a (possibly nested) config dict."""
+        keys: set = set()
+        for key, value in data.items():
+            full = f"{prefix}.{key}" if prefix else str(key)
+            keys.add(full)
+            if isinstance(value, dict):
+                keys.update(ConfigManager._collect_keys(value, full))
+        return keys
+
+    def is_explicit(self, key: str) -> bool:
+        """Whether a config key was explicitly set by file, env, or set()."""
+        return key in self._explicit_keys
 
     def _load_config(self) -> None:
         """Load configuration"""
@@ -200,10 +216,12 @@ class ConfigManager:
         if self.config_file and os.path.exists(self.config_file):
             file_config = self._load_config_file(self.config_file)
             config = self._merge_configs(config, file_config)
+            self._explicit_keys.update(self._collect_keys(file_config))
 
         # 3. Load environment variables
         env_config = self._load_env_vars()
         config = self._merge_configs(config, env_config)
+        self._explicit_keys.update(self._collect_keys(env_config))
 
         self._config = config
 
@@ -313,6 +331,7 @@ class ConfigManager:
             config = config[k]
 
         config[keys[-1]] = value
+        self._explicit_keys.add(key)
         self._scanner_config = None  # Invalidate cached ScannerConfig
 
     def get_scanner_config(self) -> ScannerConfig:
