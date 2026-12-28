@@ -603,6 +603,15 @@ class WAVScanner(ScannerIntegrationsMixin):
 
         self._print_summary(result)
 
+        # 释放各检测模块持有的 cookie 测试用 AsyncClient，避免连接池泄漏
+        for mod in self._modules.values():
+            close_fn = getattr(mod, "close", None)
+            if close_fn is not None:
+                try:
+                    await close_fn()
+                except Exception as e:  # noqa: BLE001
+                    logger.debug(f"[Scanner] 关闭模块 {mod.info.name} 失败: {e}")
+
         return result
 
     # Integrations moved to ScannerIntegrationsMixin (scanner_integrations.py)
