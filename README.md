@@ -58,7 +58,7 @@ RayScanX 是一款开箱即用的 Web 漏洞扫描器，专注于中文 OA 系�
 ### ⚡ 方式一：从源码安装（推荐）
 
 ```bash
-git clone https://github.com/xiabai2008/rayscanx
+git clone https://github.com/ZapcoMan/RayScanX
 cd RayScanX
 pip install -e ".[dev]"
 ```
