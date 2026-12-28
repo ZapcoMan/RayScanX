@@ -42,14 +42,14 @@ RayScanX 是一款开箱即用的 Web 漏洞扫描器，专注于中文 OA 系�
 
 ### 🛠️ 技术栈
 
-| 分类 | 技术 |
-|------|------|
-| **核心** | Python 3.8+, asyncio, aiohttp, BeautifulSoup4 |
-| **检测引擎** | 自研扫描框架 + Nuclei PoC 引擎 |
-| **AI 集成** | OpenAI 兼容 API (LLM 误报复核) |
-| **Web UI** | Flask, Bootstrap, 实时日志流 |
-| **第三方集成** | Nuclei, sqlmap, ffuf, Wappalyzer |
-| **报告格式** | HTML, JSON, CSV, Markdown, Console |
+| 分类         | 技术                                            |
+|------------|-----------------------------------------------|
+| **核心**     | Python 3.8+, asyncio, aiohttp, BeautifulSoup4 |
+| **检测引擎**   | 自研扫描框架 + Nuclei PoC 引擎                        |
+| **AI 集成**  | OpenAI 兼容 API (LLM 误报复核)                      |
+| **Web UI** | Flask, Bootstrap, 实时日志流                       |
+| **第三方集成**  | Nuclei, sqlmap, ffuf, Wappalyzer              |
+| **报告格式**   | HTML, JSON, CSV, Markdown, Console            |
 
 ---
 
@@ -120,19 +120,19 @@ RayScanX/
 
 ### 🔐 漏洞检测能力
 
-| 模块 | 检测维度 | 状态 |
-|------|---------|:----:|
-| **SQL 注入** | error/union/boolean-blind/time-based/stacked/二阶/宽字节/OOB | ✅ |
-| **XSS** | reflected/stored/Polyglot/mXSS/SSTI | ✅ |
-| **OA 专项** | 泛微/通达/金蝶/蓝凌/致远/用友/禅道/万户/Nacos/Spring/Jenkins/Confluence | ✅ |
-| **CMDi** | 命令注入 | ✅ |
-| **LFI** | 本地文件包含 | ✅ |
-| **RCE** | 远程代码执行 | ✅ |
-| **SSRF** | 服务端请求伪造 | ✅ |
-| **XXE** | XML 外部实体注入 | ✅ |
-| **WebShell** | 路径扫描 + 内容特征 + 启发式检测 | ✅ |
-| **弱口令** | 表单登录 + phpMyAdmin + Tomcat Manager | ✅ |
-| **子域名** | DNS爆破 + crt.sh 证书透明度 | ✅ |
+| 模块           | 检测维度                                                    | 状态 |
+|--------------|---------------------------------------------------------|:--:|
+| **SQL 注入**   | error/union/boolean-blind/time-based/stacked/二阶/宽字节/OOB | ✅  |
+| **XSS**      | reflected/stored/Polyglot/mXSS/SSTI                     | ✅  |
+| **OA 专项**    | 泛微/通达/金蝶/蓝凌/致远/用友/禅道/万户/Nacos/Spring/Jenkins/Confluence | ✅  |
+| **CMDi**     | 命令注入                                                    | ✅  |
+| **LFI**      | 本地文件包含                                                  | ✅  |
+| **RCE**      | 远程代码执行                                                  | ✅  |
+| **SSRF**     | 服务端请求伪造                                                 | ✅  |
+| **XXE**      | XML 外部实体注入                                              | ✅  |
+| **WebShell** | 路径扫描 + 内容特征 + 启发式检测                                     | ✅  |
+| **弱口令**      | 表单登录 + phpMyAdmin + Tomcat Manager                      | ✅  |
+| **子域名**      | DNS爆破 + crt.sh 证书透明度                                    | ✅  |
 
 ### 🏢 OA 专项检测
 
