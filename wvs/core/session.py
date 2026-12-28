@@ -309,12 +309,17 @@ class HTTPPool:
         """本次扫描已执行的自动重登次数(可观测性/测试断言)。"""
         return int(self._stats.get("reauths", 0))
 
-    def mark_bad_proxy(self, proxy_url: str) -> None:
+    async def mark_bad_proxy(self, proxy_url: str) -> None:
         """Mark a proxy as failed (from smart-crawler concept).
-        Forces client recreation on next request."""
+        Closes the old client and forces recreation on next request."""
         self._bad_proxies.add(proxy_url)
-        if self._sc is not None:
+        old = self._sc
+        if old is not None:
             self._sc = None  # Force recreate
+            try:
+                await old.aclose()
+            except Exception as e:  # noqa: BLE001
+                logger.debug(f"[HTTPPool] Failed to close old client: {e}")
             logger.info(f"[HTTPPool] Proxy marked bad: {proxy_url}, will recreate client")
 
     # ─────────────────────────────────────────────────────────────
@@ -517,6 +522,10 @@ class HTTPPool:
             TimeoutError: Request timed out
             RateLimitError: Rate limited (429)
         """
+        # 在进入首个 await 前原子初始化重登锁，避免并发请求各自创建不同锁实例
+        if self._reauth_lock is None:
+            self._reauth_lock = asyncio.Lock()
+
         # P8: GET request dedup cache — skip identical requests across modules
         # 缓存键包含语义请求头(除 UA 轮换外):Origin/Authorization/Cookie 等差异化探测
         # (CORS 反射/认证头移除重放)若共用缓存会拿到旧响应,导致漏检/误报
@@ -592,12 +601,10 @@ class HTTPPool:
                 if (
                     self._reauth_handler is not None
                     and self._looks_like_session_loss(resp)
-                    and (self._reauth_lock is None or not self._reauth_lock.locked())
+                    and not self._reauth_lock.locked()
                     and (time.monotonic() - self._reauth_last) > self._reauth_cooldown
                 ):
                     reauth_ok = False
-                    if self._reauth_lock is None:
-                        self._reauth_lock = asyncio.Lock()
                     await self._reauth_lock.acquire()
                     try:
                         self._stats["reauths"] = self._stats.get("reauths", 0) + 1
@@ -678,7 +685,7 @@ class HTTPPool:
                     logger.warning(f"[HTTPPool] Proxy timeout on {url}, marking bad and retrying...")
                     for p in self._proxy_pool:
                         if p not in self._bad_proxies:
-                            self.mark_bad_proxy(p)
+                            await self.mark_bad_proxy(p)
                             break
                 last_exc = TimeoutError(
                     f"Timeout after {self.timeout}s for {url}", timeout=float(self.timeout), url=url
@@ -698,7 +705,7 @@ class HTTPPool:
                         proxy_in_use = working[0]
                     if proxy_in_use:
                         logger.warning(f"[HTTPPool] Proxy connection failed ({proxy_in_use}), marking bad")
-                        self.mark_bad_proxy(proxy_in_use)
+                        await self.mark_bad_proxy(proxy_in_use)
                 last_exc = RequestError(f"Connection failed for {url}: {e}", url=url)
                 if attempt < self.retry_count:
                     attempt += 1
