@@ -1200,6 +1200,7 @@ class WebCrawler(CrawlerParsersMixin):
             logger.warning("[Crawler] playwright not installed, skipping JS render")
             return endpoints
 
+        browser = None
         try:
             async with async_playwright() as p:
                 browser = await p.chromium.launch(
@@ -1333,10 +1334,18 @@ class WebCrawler(CrawlerParsersMixin):
                         )
 
                 await browser.close()
+                browser = None
                 logger.info(f"[Crawler] JS rendered {url}: {len(endpoints)} endpoints found")
 
         except Exception as e:
             logger.warning(f"[Crawler] JS render failed for {url}: {e}")
+        finally:
+            # 异常路径也要关闭浏览器，避免残留无头 Chromium 进程
+            if browser is not None:
+                try:
+                    await browser.close()
+                except Exception:  # noqa: BLE001
+                    pass
 
         return endpoints
 
