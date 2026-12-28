@@ -29,6 +29,7 @@ from .lfi import LFIDetector
 from .mcp import MCPDetector
 from .oa import OADetector
 from .rce import RCEDetector
+from .redis import RedisDetector
 from .sensitive import SensitiveDetector
 from .sqli import SQLiDetector
 from .ssrf import SSRFDetector
@@ -52,6 +53,7 @@ __all__ = [
     "MCPDetector",
     "OADetector",
     "RCEDetector",
+    "RedisDetector",
     "SQLiDetector",
     "SSRFDetector",
     "SensitiveDetector",
@@ -81,6 +83,7 @@ _ALL_DETECTOR_MODULES = [
     "mcp",
     "oa",
     "rce",
+    "redis",
     "sensitive",
     "sqli",
     "ssrf",
