@@ -37,6 +37,8 @@ class VulnerabilityType(Enum):
     IDOR = "insecure_direct_object_reference"
     BROKEN_AUTH = "broken_authentication"
     BROKEN_ACCESS = "broken_access_control"
+    UNAUTHORIZED_ACCESS = "unauthorized_access"
+    WEAK_CREDENTIALS = "weak_credentials"
     INSECURE_CONFIG = "insecure_configuration"
     INFO_DISCLOSURE = "information_disclosure"
     API_SECURITY = "api_security"
