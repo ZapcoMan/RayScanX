@@ -516,6 +516,7 @@ class DetectionModule(ABC):
             "webshell": VulnerabilityType.OTHER,
             "weakpass": VulnerabilityType.BROKEN_AUTH,
             "subdomain": VulnerabilityType.INFO_DISCLOSURE,
+            "redis": VulnerabilityType.UNAUTHORIZED_ACCESS,
         }
 
         module_name = self.info.name.lower()
