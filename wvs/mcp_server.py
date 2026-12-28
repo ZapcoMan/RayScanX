@@ -84,6 +84,7 @@ async def _run_scan(url: str, modules: str = "", all_modules: bool = False, max_
 
     from .models import ScanTarget
 
+    session = None
     try:
         config, session, scanner = _build_scanner()
         loaded = _load_modules(scanner, modules, all_modules)
@@ -96,7 +97,6 @@ async def _run_scan(url: str, modules: str = "", all_modules: bool = False, max_
             result = await asyncio.wait_for(coro, timeout=max_time)
         else:
             result = await coro
-        await session.close()
 
         summary = _scan_summary(result)
         summary["modules_loaded"] = loaded
@@ -107,6 +107,12 @@ async def _run_scan(url: str, modules: str = "", all_modules: bool = False, max_
     except Exception as e:
         logger.exception("[MCP] scan failed")
         return {"error": f"扫描失败: {e}"}
+    finally:
+        if session is not None:
+            try:
+                await session.close()
+            except Exception:  # noqa: BLE001
+                logger.debug("[MCP] failed to close session", exc_info=True)
 
 
 def create_server(host: str = "127.0.0.1", port: int = 18000):
