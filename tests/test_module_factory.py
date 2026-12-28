@@ -41,6 +41,7 @@ EXPECTED_LITE = {
     "webshell",
     "weakpass",
     "subdomain",
+    "redis",
 }
 EXPECTED_OPTIONAL = {"jspathfinder"}
 EXPECTED_ALL = EXPECTED_CORE | EXPECTED_LITE | EXPECTED_OPTIONAL
