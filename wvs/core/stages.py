@@ -5,6 +5,7 @@
 - LabAuthStage      : Step 1.8 靶机识别与自动认证
 - OADetectionStage  : Step 1.9 OA 指纹检测与专项激活
 - ResumeStage       : --resume 恢复(checkpoint 漏洞合并 + 已完成模块跳过)
+- ServiceDetectionStage : 服务级模块检测(如 Redis，TCP 协议，不依赖爬取结果)
 - CrawlDetectStage  : Phase 1/2 爬取 + 流式检测 + 端点定型 + JSPathfinder
 - DedupStage        : Phase 3 去重(委托 scanner 既有逻辑)
 
@@ -140,6 +141,32 @@ class ResumeStage(ScanStage):
                     scanner._modules.pop(m)
 
 
+class ServiceDetectionStage(ScanStage):
+    """服务级模块检测：对声明了 service_only 的模块（如 redis）按目标 host 执行一次。
+
+    这类模块直接建立 TCP/TLS 连接（RESP2 等协议），不依赖爬取端点，也不应进入
+    CrawlDetectStage 的逐端点 HTTP 调度；放在 Resume 之后以尊重 --resume 的已完成模块跳过。
+    """
+
+    name = "service-detection"
+
+    async def run(self, ctx: ScanContext) -> None:
+        target = ctx.target
+        if not target:
+            return
+        modules = getattr(self.scanner, "_modules", {}) or {}
+        for module_name, module in list(modules.items()):
+            if not getattr(module, "service_only", False):
+                continue
+            try:
+                vulns = await module.scan(target)
+                if vulns:
+                    ctx.raw_vulns.extend(vulns)
+                    logger.info("[Stage:Service] %s 发现 %d 个服务级漏洞", module_name, len(vulns))
+            except Exception as e:  # noqa: BLE001 - 单模块失败不阻断其他服务模块
+                logger.debug("[Stage:Service] %s 检测失败: %s", module_name, e)
+
+
 class CrawlDetectStage(ScanStage):
     """Phase 1/2:爬取 + 流式检测(爬一批测一批)+ 端点定型 + JSPathfinder。
 
@@ -156,6 +183,9 @@ class CrawlDetectStage(ScanStage):
         scanner = self.scanner
         target = ctx.target
         if not target:
+            return
+        if scanner._only_service_modules():
+            logger.info("[CrawlDetect] 仅启用服务级模块，跳过 Web 爬取与端点检测")
             return
 
         # ── Crawl + 流式检测 ──
@@ -182,7 +212,9 @@ class CrawlDetectStage(ScanStage):
 
         async def _crawl_and_detect():
             """爬取+检测循环：爬一批，测一批"""
-            module_names = list(scanner._modules.keys())
+            module_names = [
+                n for n, m in scanner._modules.items() if not getattr(m, "service_only", False)
+            ]
             # 全局并发信号量:一次创建,跨模块共享,真正限制总并发(P2-4)
             concurrency = max(1, int(scanner.config.get("concurrent_endpoints", 10)))
             global_sem = asyncio.Semaphore(concurrency)
@@ -347,6 +379,8 @@ class NucleiStage(ScanStage):
 
     async def run(self, ctx: ScanContext) -> None:
         if not ctx.target or not ctx.config.get("nuclei.enabled", True):
+            return
+        if self.scanner._only_service_modules():
             return
         try:
             nuclei_vulns = await self.scanner._run_nuclei(ctx.target)
