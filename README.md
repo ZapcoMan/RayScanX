@@ -32,7 +32,7 @@ RayScanX 是一款开箱即用的 Web 漏洞扫描器，专注于中文 OA 系�
 - 🎯 **OA 专项检测**：泛微/通达/金蝶/蓝凌/致远/用友/禅道/万户/Nacos/Spring/Jenkins/Confluence
 - 🔍 **三级检测链路**：内容指纹识别 → 版本识别 → 规则级响应证据验证
 - 📊 **低误报设计**：基于响应证据判定，仅路径可达不再视为漏洞
-- 🧩 **18 个检测模块**：SQL 注入/XSS/CMDi/LFI/RCE/SSRF/XXE/WebShell/弱口令/子域名
+- 🧩 **21 个检测模块**：SQL 注入/XSS/CMDi/LFI/RCE/SSRF/XXE/WebShell/弱口令/子域名
 - ⚡ **流式检测**：爬取即检测，不等全部爬完（30页实战 / 150页靶机）
 - 🔄 **断点恢复**：30 秒间隔落盘 checkpoint，`--resume` 从上次中断处继续
 - 🤖 **AI 误报复核**：集成 LLM API，自动复核疑似误报的漏洞
@@ -100,7 +100,7 @@ RayScanX/
 ├── 📄 docker-compose.yml           # Docker 服务编排
 ├── 📂 wvs/                         # 核心扫描库
 │   ├── core/                       # 扫描引擎（scanner/orchestrator/stages/爬虫/会话/限速/OOB/被动代理）
-│   ├── modules/                    # 18 个检测模块（sqli/xss/oa/webshell/weakpass/subdomain…）
+│   ├── modules/                    # 21 个检测模块（sqli/xss/oa/webshell/weakpass/subdomain…）
 │   ├── integrations/               # 第三方集成（Nuclei/sqlmap/ffuf/AWVS…）
 │   ├── reporting/                  # 报告（HTML/JSON/CSV/Markdown/Console）
 │   ├── profiles/                   # 扫描配置 Profile
@@ -181,7 +181,7 @@ Nacos · Spring Boot · Jenkins · Confluence
 | `--no-nuclei` | 关闭 Nuclei 阶段 | 开（默认启用） |
 | `--resume` | 从上次 checkpoint 恢复 | 关 |
 | `-o / -f` | 报告输出路径 / 格式 | json |
-| `--timeout` | 扫描总超时（分钟） | — |
+| `--timeout` | 请求超时（秒） | — |
 
 ---
 
