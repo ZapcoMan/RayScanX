@@ -630,24 +630,27 @@ def cmd_batch(args):
     )
 
     config = ConfigManager()
-    session = HTTPPool(config)
-    scanner = WAVScanner(config, session)
-    if hasattr(args, "all_modules") and args.all_modules:
-        scanner._load_all_modules = True
-        scanner.load_all_modules()
-        console.print(f"[cyan][*] 批量加载全部模块（含 lite）: {len(scanner._modules)} 个[/cyan]")
-    else:
-        scanner.load_all_modules()
+    load_all = bool(hasattr(args, "all_modules") and args.all_modules)
+    if load_all:
+        console.print("[cyan][*] 批量加载全部模块（含 lite）[/cyan]")
 
     batch_size = args.threads or 3
 
     async def scan_one(url: str) -> tuple:
+        # 每个目标独立 HTTPPool + WAVScanner，避免并发下共享可变状态互相污染
+        session = HTTPPool(config)
+        scanner = WAVScanner(config, session)
+        scanner._load_all_modules = load_all
+        scanner._enabled_modules = scanner._resolve_enabled_modules()
+        scanner.load_all_modules()
         t = ScanTarget(url=url)
         try:
             r = await scanner.scan(t)
             return url, r, None
         except Exception as e:
             return url, None, str(e)
+        finally:
+            await session.close()
 
     async def run_batch():
         semaphore = asyncio.Semaphore(batch_size)
@@ -660,7 +663,6 @@ def cmd_batch(args):
 
     start = time.perf_counter()
     raw_results = asyncio.run(run_batch())
-    asyncio.run(session.close())
     elapsed = time.perf_counter() - start
 
     # 汇总
@@ -1641,6 +1643,7 @@ def cmd_passive(args):
     # 模块加载
     if hasattr(args, "all_modules") and args.all_modules:
         scanner._load_all_modules = True
+        scanner._enabled_modules = scanner._resolve_enabled_modules()
         scanner.load_all_modules()
         console.print(f"[cyan][*] 被动扫描加载全部模块（含 lite）: {len(scanner._modules)} 个[/cyan]")
     elif hasattr(args, "modules") and args.modules:
