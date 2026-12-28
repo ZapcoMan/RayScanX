@@ -107,6 +107,7 @@ def test_scanner_has_default_orchestrator() -> None:
         "lab-auth",
         "oa-detection",
         "resume",
+        "service-detection",
         "crawl-detect",
         "dedup",
         "nuclei",
