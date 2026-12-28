@@ -5,6 +5,7 @@ Supports multiple config sources (YAML files, environment variables, CLI args)
 with type-safe access, validation, and merge strategy.
 """
 
+import copy
 import json
 import os
 from pathlib import Path
@@ -110,6 +111,37 @@ class ConfigManager:
                     "use_playwright": False,
                 },
             },
+            # 服务级 Redis 检测/利用（lite，--modules redis 或 --all-modules 启用）
+            "redis": {
+                "enabled": True,
+                "timeout": 30,
+                "threads": 1,
+                "depth": 1,
+                "ports": [6379],
+                "connect_timeout": 3,
+                "command_timeout": 5,
+                "max_port_probes": 8,
+                "max_keys_sample": 10,
+                "check_weak_passwords": True,
+                "weak_passwords": ["redis", "123456", "password", "root", "admin", "12345678", "redis123"],
+                "max_password_attempts": 7,
+                # 利用默认关闭；写操作还要求环境变量 RAYSCAN_ENABLE_EXPLOIT=1
+                "exploit": {
+                    "enabled": False,
+                    "action": "none",  # none | read | webshell | ssh_key | cron | replica
+                    "restore_config": True,
+                    "ssh_dir": "/root/.ssh",
+                    "ssh_public_key": "",
+                    "webshell_dir": "",
+                    "webshell_filename": "rayscan_poc.php",
+                    "webshell_content": "<?php echo 'rayscan-poc'; ?>",
+                    "cron_dir": "/var/spool/cron",
+                    "cron_filename": "root",
+                    "cron_command": "",
+                    "replica_host": "",
+                    "replica_port": 0,
+                },
+            },
         },
         # v19.2: External tool integrations
         # PoC 模板来源配置
@@ -185,7 +217,7 @@ class ConfigManager:
             config_file: Path to configuration file (optional)
         """
         self.config_file = config_file
-        self._config = self.DEFAULT_CONFIG.copy()
+        self._config = copy.deepcopy(self.DEFAULT_CONFIG)
         self._scanner_config: Optional[ScannerConfig] = None
         self._explicit_keys: set = set()
 
@@ -210,7 +242,7 @@ class ConfigManager:
     def _load_config(self) -> None:
         """Load configuration"""
         # 1. Load default configuration
-        config = self.DEFAULT_CONFIG.copy()
+        config = copy.deepcopy(self.DEFAULT_CONFIG)
 
         # 2. Load configuration file
         if self.config_file and os.path.exists(self.config_file):
@@ -433,7 +465,7 @@ class ConfigManager:
 
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary"""
-        return self._config.copy()
+        return copy.deepcopy(self._config)
 
     def __str__(self) -> str:
         """User-friendly string representation"""
