@@ -31,6 +31,7 @@
 - **配置与编排**：尊重显式 `crawl_max_urls` / `crawl_depth` 配置；Web UI 超时键改为 `max_time`、恢复日志 `propagate`
 - **资源管理**：释放 cookie 测试 client、Playwright 异常路径关闭 browser、外部工具超时回收子进程、MCP 异常路径关闭 session
 - **Web UI**：`/api/stop` 真正取消后台扫描任务并防止并发启动
+- **新增 Redis 服务级检测与利用**：`wvs/modules/redis/`（lite / `service_only`），支持未授权访问、弱口令与只读信息采集，可选写文件（WebShell / SSH 公钥 / crontab）与主从复制利用（双重门控、默认关闭）
 
 详见 [版本历史](docs/版本历史详细.md)。
 
@@ -45,7 +46,7 @@ RayScanX 是一款开箱即用的 Web 漏洞扫描器，专注于中文 OA 系�
 - 🎯 **OA 专项检测**：泛微/通达/金蝶/蓝凌/致远/用友/禅道/万户/Nacos/Spring/Jenkins/Confluence
 - 🔍 **三级检测链路**：内容指纹识别 → 版本识别 → 规则级响应证据验证
 - 📊 **低误报设计**：基于响应证据判定，仅路径可达不再视为漏洞
-- 🧩 **21 个检测模块**：SQL 注入/XSS/CMDi/LFI/RCE/SSRF/XXE/WebShell/弱口令/子域名
+- 🧩 **22 个检测模块**：SQL 注入/XSS/CMDi/LFI/RCE/SSRF/XXE/WebShell/弱口令/子域名/Redis 服务检测与利用
 - ⚡ **流式检测**：爬取即检测，不等全部爬完（30页实战 / 150页靶机）
 - 🔄 **断点恢复**：30 秒间隔落盘 checkpoint，`--resume` 从上次中断处继续
 - 🤖 **AI 误报复核**：集成 LLM API，自动复核疑似误报的漏洞
@@ -95,6 +96,10 @@ python -m wvs scan https://target.com --insecure --rate 10
 # 全量扫描（含所有 Lite 模块）
 python -m wvs scan https://target.com --all-modules
 
+# Redis 服务检测（lite 模块；目标 URL 提供主机，默认探测 6379）
+# 本地靶场/回环地址需显式加 --allow-loopback
+python -m wvs scan http://TARGET --modules redis
+
 # Web UI 模式（推荐新手使用）
 python web_ui/app.py
 # 浏览器访问 http://localhost:5000
@@ -113,7 +118,7 @@ RayScanX/
 ├── 📄 docker-compose.yml           # Docker 服务编排
 ├── 📂 wvs/                         # 核心扫描库
 │   ├── core/                       # 扫描引擎（scanner/orchestrator/stages/爬虫/会话/限速/OOB/被动代理）
-│   ├── modules/                    # 21 个检测模块（sqli/xss/oa/webshell/weakpass/subdomain…）
+│   ├── modules/                    # 22 个检测模块（sqli/xss/oa/webshell/weakpass/subdomain/redis…）
 │   ├── integrations/               # 第三方集成（Nuclei/sqlmap/ffuf/AWVS…）
 │   ├── reporting/                  # 报告（HTML/JSON/CSV/Markdown/Console）
 │   ├── profiles/                   # 扫描配置 Profile
@@ -146,6 +151,7 @@ RayScanX/
 | **WebShell** | 路径扫描 + 内容特征 + 启发式检测                                     | ✅  |
 | **弱口令**      | 表单登录 + phpMyAdmin + Tomcat Manager                      | ✅  |
 | **子域名**      | DNS爆破 + crt.sh 证书透明度                                    | ✅  |
+| **Redis 服务**  | 未授权访问 / 弱口令 / 只读信息采集（INFO/CONFIG/DBSIZE/SCAN）；可选 WebShell/SSH 公钥/crontab/主从复制利用（默认关闭） | ✅  |
 
 ### 🏢 OA 专项检测
 
@@ -189,7 +195,8 @@ Nacos · Spring Boot · Jenkins · Confluence
 | 参数 | 说明 | 默认值 |
 |------|------|:-----:|
 | `--rate` | 请求速率（req/s） | 10 |
-| `--all-modules` | 启用全部 Lite 模块 | 关 |
+| `--all-modules` | 启用全部 Lite 模块（含 Redis 服务检测） | 关 |
+| `--modules` | 指定启用的模块（如 `--modules redis`） | — |
 | `--insecure` | 跳过 SSL 证书校验 | 关 |
 | `--no-nuclei` | 关闭 Nuclei 阶段 | 开（默认启用） |
 | `--resume` | 从上次 checkpoint 恢复 | 关 |
@@ -209,6 +216,7 @@ pytest tests/
 # 运行特定测试
 pytest tests/test_sqli.py
 pytest tests/test_xss.py
+pytest tests/test_redis_module.py
 ```
 
 ---
@@ -221,6 +229,7 @@ pytest tests/test_xss.py
 - **AI 误报复核**：集成 LLM API 自动复核疑似误报
 - **扫描限速**：可配置请求速率，避免对目标造成过大压力
 - **SSL 选项**：支持跳过证书校验（`--insecure`）
+- **Redis 利用门控**：写操作（WebShell/SSH 公钥/crontab/主从复制）需显式配置且设置 `RAYSCAN_ENABLE_EXPLOIT=1`，默认仅检测与只读验证
 
 ---
 
@@ -252,6 +261,15 @@ python -m wvs scan https://target.com --resume
 pip install flask
 python web_ui/app.py
 ```
+
+### 5. 如何只检测 Redis 服务？
+
+```bash
+# 目标主机取自 URL，端口取 modules.redis.ports（默认 6379）
+python -m wvs scan http://TARGET --modules redis
+```
+
+写文件/主从复制利用默认关闭，需配置 `modules.redis.exploit` 并设置 `RAYSCAN_ENABLE_EXPLOIT=1`，详见 [使用指南](docs/使用指南.md)。
 
 ---
 
@@ -287,4 +305,4 @@ MIT License — Copyright (c) 2026 xiabai2008
 
 ---
 
-*最后更新时间：2026-09-27*
+*最后更新时间：2026-12-28*
