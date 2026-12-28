@@ -62,6 +62,10 @@ class ScanSession:
         self._module_order: List[str] = []
         self._log_handlers: List[Any] = []
         self._orig_stdout: Any = None
+        self._lock = threading.Lock()
+        self._loop: Optional[asyncio.AbstractEventLoop] = None
+        self._task: Optional[asyncio.Task] = None
+        self._stop_requested = False
 
     # ── 日志捕获 ──
     def _setup_log_capture(self) -> None:
@@ -167,22 +171,34 @@ class ScanSession:
         from_proxy_queue_path: Optional[Path] = None,
         on_finish: Optional[Callable[[Optional[ScanResult], float, Dict[str, Any]], None]] = None,
     ) -> None:
-        self._drain_queue()
-        self.scanning = True
-        self._start_time = time.time()
-        self._module_order = list(modules or [])
-        self._setup_log_capture()
-        self._orig_stdout = sys.stdout
-        sys.stdout = self._StdoutCapture(self.queue, self._orig_stdout)
-        self._thread = threading.Thread(
-            target=self._worker,
-            args=(payload, config, modules, from_proxy_queue_path, on_finish),
-            daemon=True,
-        )
-        self._thread.start()
+        with self._lock:
+            if self.scanning:
+                return
+            self._drain_queue()
+            self._stop_requested = False
+            self.scanning = True
+            self._start_time = time.time()
+            self._module_order = list(modules or [])
+            self._setup_log_capture()
+            self._orig_stdout = sys.stdout
+            sys.stdout = self._StdoutCapture(self.queue, self._orig_stdout)
+            self._thread = threading.Thread(
+                target=self._worker,
+                args=(payload, config, modules, from_proxy_queue_path, on_finish),
+                daemon=True,
+            )
+            self._thread.start()
 
     def stop(self) -> None:
-        self.scanning = False
+        """取消运行中的扫描任务；scanning 标志仍由 worker 的 finally 复位。"""
+        self._stop_requested = True
+        loop, task = self._loop, self._task
+        if loop is not None and task is not None and not task.done():
+            try:
+                loop.call_soon_threadsafe(task.cancel)
+            except RuntimeError:
+                pass  # 事件循环已关闭
+        # 不在此处置 scanning=False：worker 结束前保持 True，防止并发启动第二次扫描
 
     def events(self):
         """SSE 事件生成器。"""
@@ -199,12 +215,21 @@ class ScanSession:
     # ── 执行 ──
     def _worker(self, payload, config, modules, from_proxy_queue_path, on_finish) -> None:
         result: Optional[ScanResult] = None
+        loop: Optional[asyncio.AbstractEventLoop] = None
         try:
             loop = asyncio.new_event_loop()
             asyncio.set_event_loop(loop)
+            self._loop = loop
             try:
-                result = loop.run_until_complete(self._run_scan(payload, config, modules, from_proxy_queue_path))
+                self._task = loop.create_task(self._run_scan(payload, config, modules, from_proxy_queue_path))
+                if self._stop_requested:
+                    self._task.cancel()
+                result = loop.run_until_complete(self._task)
+            except asyncio.CancelledError:
+                self._log("INFO", "扫描已被用户取消")
             finally:
+                self._loop = None
+                self._task = None
                 loop.close()
         except Exception as e:  # noqa: BLE001
             self._log("ERROR", f"扫描异常: {e}")
@@ -220,10 +245,11 @@ class ScanSession:
                     on_finish(result, elapsed, payload)
                 except Exception as e:  # noqa: BLE001
                     logger.warning("on_finish 回调失败: %s", e)
-            self._teardown_log_capture()
-            if self._orig_stdout is not None:
-                sys.stdout = self._orig_stdout
-            self.scanning = False
+            with self._lock:
+                self._teardown_log_capture()
+                if self._orig_stdout is not None:
+                    sys.stdout = self._orig_stdout
+                self.scanning = False
             self.queue.put(("done", {"msg": "扫描结束"}))
 
     async def _run_scan(
